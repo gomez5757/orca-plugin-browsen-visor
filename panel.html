@@ -28,9 +28,10 @@
   }
   .app { display: flex; flex-direction: column; width: 100%; height: 100%; }
   .bar {
-    display: flex; align-items: center; gap: 4px;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
     padding: 4px 6px; background: var(--surface);
     border-bottom: 1px solid var(--border); flex-shrink: 0;
+    min-width: 0;
   }
   .bar-tabs {
     display: flex; align-items: center; gap: 3px;
@@ -43,7 +44,7 @@
   select, input, button {
     font: inherit; color: var(--fg); background: var(--surface-2);
     border: 1px solid var(--border); border-radius: 5px;
-    padding: 3px 7px; outline: none;
+    padding: 3px 7px; outline: none; min-width: 0; max-width: 100%;
   }
   button { cursor: pointer; white-space: nowrap; }
   button:hover:not(:disabled) { border-color: var(--accent); }
@@ -74,7 +75,7 @@
   }
   .tab .t-close:hover { color: var(--fg); }
   .tabs-sep { font-size: 10px; color: var(--muted); padding: 0 4px; flex-shrink: 0; }
-  .url-input { flex: 1; min-width: 72px; user-select: text; }
+  .url-input { flex: 1 1 120px; min-width: 72px; user-select: text; }
   .stage {
     position: relative; flex: 1; overflow: hidden;
     background: #0b0d10; display: flex; align-items: flex-start; justify-content: center;
@@ -1157,6 +1158,12 @@
       const tabChanged = payload.watchedTabId !== state.watchedTabId;
       const zoomChanged = payload.zoom !== state.zoom || payload.autoZoom !== state.autoZoom || payload.fitMode !== state.fitMode;
       state = payload;
+      if (!payload.connected) {
+        lastActivity = { state: 'end', action: '' };
+        clearTimeout(agentCursorHide);
+        agentCursor.style.display = 'none';
+        applyActivityText();
+      }
       if (payload.connected && activeError && (activeError.code === 'NATIVE_HOST_NOT_FOUND' || activeError.code === 'DAEMON_UNAVAILABLE')) {
         activeError = null;
       }

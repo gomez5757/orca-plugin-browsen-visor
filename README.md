@@ -1,5 +1,7 @@
 # Browsen Live Viewer for Orca
 
+[English](README.md) · [简体中文](README.zh-CN.md)
+
 Companion sidebar panel for the **Browsen** browser extension. Streams live tabs from Chrome, Brave, or other Chromium browsers connected to Browsen right inside Orca, with optional mouse and keyboard control, agent cursor tracking, and an emergency stop command.
 
 > This plugin is a **companion viewer** and does not replace Browsen. You need Browsen's native host and browser extension installed on the same machine.
