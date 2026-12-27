@@ -4,6 +4,10 @@ Companion sidebar panel for the **Browsen** browser extension. Streams live tabs
 
 > This plugin is a **companion viewer** and does not replace Browsen. You need Browsen's native host and browser extension installed on the same machine.
 
+## Preview
+
+![Browsen Live Viewer for Orca preview](assets/preview.png)
+
 ## Features
 
 - Live tab streaming in Orca's right sidebar (zero-copy `ArrayBuffer` frames decoded off the main thread).
