@@ -15,6 +15,7 @@ Companion sidebar panel for the **Browsen** browser extension. Streams live tabs
 - Follow mode (automatically switches to the tab where an agent is working) and manual takeover control (mouse, wheel, keyboard, IME, and paste).
 - Emergency stop button and command (`Browsen: Emergency Stop`) to pause agent actions immediately.
 - Graceful status screens when Browsen is not installed, the daemon is stopped, no browser is connected, or live viewing is disabled in the extension popup.
+- **9 languages**: automatic locale detection with manual override via the `language` setting (`en`, `zh-CN`, `es`, `ja`, `ko`, `pt-BR`, `de`, `fr`, `ru`).
 
 ## Requirements
 
@@ -58,6 +59,7 @@ orca plugin dev watch .
 ## Capabilities & Commands
 
 - `storage:own` — stores viewer UI preferences (selected browser, follow mode, fit mode, and zoom).
+- `settings:own` — reads the plugin's own `language` setting (`auto`, `en`, `zh-CN`, `es`, `ja`, `ko`, `pt-BR`, `de`, `fr`, `ru`).
 - Panel: `viewer` (**Browser**)
 - Command: `stop` (**Browsen: Emergency Stop**)
 

@@ -211,7 +211,146 @@
     btnFast.style.display = 'none';
   }
 
+  const DEFAULT_MESSAGES = {
+    appTitle: 'Browsen Live Viewer',
+    browserSelectTitle: 'Browser',
+    noBrowsersOption: 'No browsers',
+    browserReloadSuffix: ' · reload',
+    followLabel: 'Follow',
+    followTitle: 'Automatically follow the tab where the agent is working',
+    controlLabel: 'Control',
+    controllingLabel: 'Controlling',
+    controlTitle: 'Enable mouse and keyboard control on this tab',
+    fastLabel: '60 FPS',
+    fastTitle: "Open this view in Orca's embedded browser at 60 FPS with unrestricted input",
+    stopLabel: 'Stop',
+    stopTitle: 'Browsen emergency stop',
+    backTitle: 'Back',
+    forwardTitle: 'Forward',
+    reloadTitle: 'Reload',
+    zoomOutTitle: 'Zoom out (Ctrl + scroll down)',
+    zoomInTitle: 'Zoom in (Ctrl + scroll up)',
+    zoomValueTitle: 'Zoom (click to toggle Auto / 100%)',
+    autoLabel: 'Auto',
+    autoZoomPct: 'Auto {pct}%',
+    fitLabel: 'Fit',
+    desktopLabel: 'Desktop',
+    fitTitle: 'Toggle between fitting the panel or desktop viewport size',
+    openLabel: 'Open',
+    openInBrowser: 'Open in {browser}',
+    openTitle: 'Bring this tab to the front in the real browser',
+    imeAriaLabel: 'Browser keyboard input',
+    genericBrowser: 'browser',
+    modeWs: '60fps WS',
+    modeDirect: 'direct',
+    fpsLabel: '{fps} fps',
+    accessAgent: 'agent',
+    accessAll: 'all',
+    accessOff: 'off',
+    bannerPanic: 'Emergency stop active: agents are paused. Click "Resume" in the Browsen extension popup to continue.',
+    btnOk: 'OK',
+    btnCancel: 'Cancel',
+    bannerAgentBusy: 'The agent is currently working in this tab.',
+    btnInterruptControl: 'Interrupt and take control',
+    tabDefaultTitle: 'Tab',
+    closeTabTitle: 'Close tab',
+    myTabsSeparator: '| My tabs',
+    newTabTitle: 'New tab',
+    connectingTitle: 'Connecting to Browsen...',
+    connectingDesc: 'Waiting for the Browsen native host and background daemon.',
+    btnRetry: 'Retry',
+    nativeHostNotFoundTitle: 'Browsen native host not found',
+    nativeHostNotFoundDesc: 'This viewer requires Browsen and its browser extension installed on this machine (expected native host folder: {hint}).',
+    disconnectedTitle: 'Disconnected from Browsen daemon',
+    disconnectedDesc: 'Make sure Browsen is installed and its background daemon is running, then retry.',
+    noBrowsersTitle: 'No browsers connected',
+    noBrowsersDesc: 'Open Chrome, Brave, or another supported browser with the Browsen extension installed and enabled.',
+    reloadExtTitle: 'Reload Browsen in {browser}',
+    reloadExtDesc: 'The connected extension version is older than the live viewer. Reload it from your browser extensions page to enable streaming.',
+    viewerDisabledTitle: 'Live viewer disabled in {browser}',
+    viewerDisabledDesc: 'Open the Browsen extension popup and switch "Live Viewer" to "Agent tabs only" or "All tabs".',
+    errNotViewableTitle: 'Internal browser page',
+    errNotViewableDesc: 'Browsers block live streaming on internal pages (chrome://, brave://, or extension store pages).',
+    errSiteBlockedTitle: 'Site blocked by policy',
+    errSiteBlockedDesc: 'Your sites.json policy blocks access to this URL.',
+    errAccessOffTitle: 'Access restricted',
+    errAccessOffDesc: 'Switch the Browsen popup to "All tabs" if you want to view personal tabs as well.',
+    errCanceledTitle: 'Debugging canceled',
+    errCanceledDesc: 'You clicked Cancel on the browser debugging bar. Select a tab to reconnect.',
+    errAttachFailedTitle: 'Could not attach to tab',
+    errAttachFailedDesc: 'The tab may be closed or locked by another extension.',
+    errExtensionDisconnectedTitle: 'Extension disconnected',
+    errExtensionDisconnectedDesc: 'Waiting for the browser extension to reconnect...',
+    errNoticeTitle: 'Viewer notice',
+    btnReconnect: 'Reconnect',
+    noAgentTabsTitle: 'No agent tabs in {browser}',
+    noViewableTabsTitle: 'No viewable tabs in {browser}',
+    noAgentTabsDesc: 'When an agent opens a page in Browsen it will appear here automatically. To include personal tabs, choose "All tabs" in the Browsen popup.',
+    noViewableTabsDesc: 'Open a web page in the browser to view it here.',
+    loadingViewTitle: 'Loading live view...',
+    activityReady: 'Ready',
+    activityAgent: 'Agent: {action}...',
+  };
+
+  let currentLocale = 'en';
+  let messages = DEFAULT_MESSAGES;
+  let hasServerMessages = false;
+  let lastActivity = { state: 'end', action: '' };
+
+  function t(key, vars = {}) {
+    const tpl = (messages && typeof messages[key] === 'string') ? messages[key] : (DEFAULT_MESSAGES[key] ?? key);
+    return tpl.replace(/\{(\w+)\}/g, (match, name) =>
+      Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match,
+    );
+  }
+
+  function clientLocales() {
+    if (Array.isArray(navigator.languages) && navigator.languages.length) {
+      return navigator.languages.filter(x => typeof x === 'string' && x.trim()).slice(0, 8);
+    }
+    return navigator.language ? [navigator.language] : [];
+  }
+
+  function formatAccess(access) {
+    if (access === 'agent') return t('accessAgent');
+    if (access === 'all') return t('accessAll');
+    if (access === 'off') return t('accessOff');
+    return access || '';
+  }
+
+  function applyActivityText() {
+    if (lastActivity.state === 'start' && lastActivity.action) {
+      footActivity.textContent = t('activityAgent', { action: lastActivity.action });
+    } else {
+      footActivity.textContent = t('activityReady');
+    }
+  }
+
+  function applyStaticTranslations() {
+    document.documentElement.lang = currentLocale;
+    document.title = t('appTitle');
+    browserSelect.title = t('browserSelectTitle');
+    btnFollow.textContent = t('followLabel');
+    btnFollow.title = t('followTitle');
+    btnControl.title = t('controlTitle');
+    btnFast.textContent = t('fastLabel');
+    btnFast.title = t('fastTitle');
+    btnPanic.textContent = t('stopLabel');
+    btnPanic.title = t('stopTitle');
+    btnBack.title = t('backTitle');
+    btnFwd.title = t('forwardTitle');
+    btnReload.title = t('reloadTitle');
+    btnZoomOut.title = t('zoomOutTitle');
+    btnZoomVal.title = t('zoomValueTitle');
+    btnZoomIn.title = t('zoomInTitle');
+    btnFit.title = t('fitTitle');
+    btnFront.title = t('openTitle');
+    ime.setAttribute('aria-label', t('imeAriaLabel'));
+    applyActivityText();
+  }
+
   let state = {
+    locale: 'en', messages: null,
     connected: false, connecting: false, directWs: false, fastViewCount: 0, panic: false,
     lastError: null, nativeHostHint: '', browsers: [],
     selectedBrowser: '', selectedProfile: null, watchedTabId: null,
@@ -242,7 +381,7 @@
     if (key === 'chrome') return 'Chrome';
     if (key === 'edge') return 'Edge';
     if (key === 'firefox') return 'Firefox';
-    return browser ? String(browser) : 'browser';
+    return browser ? String(browser) : t('genericBrowser');
   }
 
   function computeLayout(sw, sh, vw, vh) {
@@ -338,7 +477,7 @@
     if (canvas.style.height !== layout.drawH + 'px') canvas.style.height = layout.drawH + 'px';
     lastFrame = { tabId: m.tabId, vw: m.vw, vh: m.vh, w: m.sw, h: m.sh, seq: m.seq, drawW: layout.drawW, drawH: layout.drawH };
     if (state.autoZoom && state.fitMode === 'fit') {
-      btnZoomVal.textContent = `Auto ${Math.round(effectiveZoom() * 100)}%`;
+      btnZoomVal.textContent = t('autoZoomPct', { pct: Math.round(effectiveZoom() * 100) });
     }
     fpsCount++;
     const now = Date.now();
@@ -581,8 +720,9 @@
   function updateFootInfo() {
     const sel = currentBrowserEntry();
     const tabName = sel ? formatBrowserName(sel.browser) : '';
-    const modeTag = !IS_ORCA_PANEL ? ' · 60fps WS' : state.directWs ? ' · direct' : '';
-    footInfo.textContent = `${sel ? `${tabName} · ${sel.access}` : ''}${modeTag}${fpsDisplay ? ` · ${fpsDisplay} fps` : ''}`;
+    const modeTag = !IS_ORCA_PANEL ? ` · ${t('modeWs')}` : state.directWs ? ` · ${t('modeDirect')}` : '';
+    const fpsTag = fpsDisplay ? ` · ${t('fpsLabel', { fps: fpsDisplay })}` : '';
+    footInfo.textContent = `${sel ? `${tabName} · ${formatAccess(sel.access)}` : ''}${modeTag}${fpsTag}`;
   }
 
   function showEmpty(title, desc, buttons = []) {
@@ -610,7 +750,7 @@
     const meta = state.meta;
     if (state.panic) {
       banner.classList.add('show', 'err');
-      banner.textContent = 'Emergency stop active: agents are paused. Click "Resume" in the Browsen extension popup to continue.';
+      banner.textContent = t('bannerPanic');
       return;
     }
     if (meta?.dialog) {
@@ -626,10 +766,10 @@
       }
       const ok = document.createElement('button');
       ok.className = 'active';
-      ok.textContent = 'OK';
+      ok.textContent = t('btnOk');
       ok.onclick = () => cmd('dialog', { accept: true, ...(promptInput && { promptText: promptInput.value }) });
       const cancel = document.createElement('button');
-      cancel.textContent = 'Cancel';
+      cancel.textContent = t('btnCancel');
       cancel.onclick = () => cmd('dialog', { accept: false });
       banner.append(ok, cancel);
       return;
@@ -637,10 +777,10 @@
     if (activeError?.code === 'AGENT_BUSY') {
       banner.classList.add('show');
       const span = document.createElement('span');
-      span.textContent = 'The agent is currently working in this tab.';
+      span.textContent = t('bannerAgentBusy');
       const btn = document.createElement('button');
       btn.className = 'active';
-      btn.textContent = 'Interrupt and take control';
+      btn.textContent = t('btnInterruptControl');
       btn.onclick = () => { activeError = null; renderBanner(); cmd('control', { take: true, force: true }); };
       banner.append(span, btn);
     }
@@ -653,46 +793,46 @@
     tabsBar.innerHTML = '';
     const agentTabs = state.tabs.filter(t => t.agent);
     const userTabs = state.tabs.filter(t => !t.agent);
-    const makeTab = t => {
+    const makeTab = tab => {
       const el = document.createElement('div');
-      el.className = 'tab' + (t.id === state.watchedTabId ? ' selected' : '');
-      el.title = `${t.title}\n${t.url}`;
-      el.onclick = () => { activeError = null; cmd('selectTab', { tabId: t.id }); };
-      if (t.busy) {
+      el.className = 'tab' + (tab.id === state.watchedTabId ? ' selected' : '');
+      el.title = `${tab.title}\n${tab.url}`;
+      el.onclick = () => { activeError = null; cmd('selectTab', { tabId: tab.id }); };
+      if (tab.busy) {
         const dot = document.createElement('span');
         dot.className = 'dot ok';
         el.append(dot);
       }
-      if (t.agent && t.space) {
+      if (tab.agent && tab.space) {
         const b = document.createElement('span');
         b.className = 'badge';
-        b.textContent = t.space;
+        b.textContent = tab.space;
         el.append(b);
       }
       const title = document.createElement('span');
       title.className = 't-title';
-      title.textContent = t.title || t.url || 'Tab';
+      title.textContent = tab.title || tab.url || t('tabDefaultTitle');
       el.append(title);
       const close = document.createElement('button');
       close.className = 't-close';
       close.textContent = '×';
-      close.title = 'Close tab';
-      close.onclick = e => { e.stopPropagation(); cmd('tab', { tabOp: 'close', tabId: t.id }); };
+      close.title = t('closeTabTitle');
+      close.onclick = e => { e.stopPropagation(); cmd('tab', { tabOp: 'close', tabId: tab.id }); };
       el.append(close);
       return el;
     };
-    for (const t of agentTabs) tabsBar.append(makeTab(t));
+    for (const tab of agentTabs) tabsBar.append(makeTab(tab));
     if (agentTabs.length && userTabs.length) {
       const sep = document.createElement('span');
       sep.className = 'tabs-sep';
-      sep.textContent = '| My tabs';
+      sep.textContent = t('myTabsSeparator');
       tabsBar.append(sep);
     }
-    for (const t of userTabs) tabsBar.append(makeTab(t));
+    for (const tab of userTabs) tabsBar.append(makeTab(tab));
     if (sel?.access === 'all') {
       const add = document.createElement('button');
       add.textContent = '+';
-      add.title = 'New tab';
+      add.title = t('newTabTitle');
       add.onclick = () => cmd('tab', { tabOp: 'new' });
       tabsBar.append(add);
     }
@@ -706,7 +846,7 @@
       val: `${b.browser}|${b.profile || ''}`,
       label: formatBrowserName(b.browser)
         + (b.profile ? ` (${b.profile})` : '')
-        + (!b.supported ? ' · reload' : ''),
+        + (!b.supported ? t('browserReloadSuffix') : ''),
     }));
     const curVal = `${state.selectedBrowser || ''}|${state.selectedProfile || ''}`;
     const optSig = JSON.stringify(opts);
@@ -715,7 +855,7 @@
       browserSelect.innerHTML = '';
       if (!opts.length) {
         const o = document.createElement('option');
-        o.textContent = 'No browsers';
+        o.textContent = t('noBrowsersOption');
         browserSelect.append(o);
       } else {
         for (const o of opts) {
@@ -730,17 +870,17 @@
 
     btnFollow.className = state.followAgent ? 'active' : '';
     btnControl.className = state.controlOwner === 'viewer' ? 'active' : '';
-    btnControl.textContent = state.controlOwner === 'viewer' ? 'Controlling' : 'Control';
+    btnControl.textContent = state.controlOwner === 'viewer' ? t('controllingLabel') : t('controlLabel');
     btnFast.className = state.fastViewCount > 0 ? 'active' : '';
 
     const pct = Math.round(effectiveZoom() * 100);
-    btnZoomVal.textContent = state.autoZoom && state.fitMode === 'fit' ? `Auto ${pct}%` : `${pct}%`;
+    btnZoomVal.textContent = state.autoZoom && state.fitMode === 'fit' ? t('autoZoomPct', { pct }) : `${pct}%`;
     btnZoomVal.className = state.autoZoom && state.fitMode === 'fit' ? 'active' : '';
-    btnFit.textContent = state.fitMode === 'fit' ? 'Fit' : 'Desktop';
+    btnFit.textContent = state.fitMode === 'fit' ? t('fitLabel') : t('desktopLabel');
     canvas.className = state.controlOwner === 'viewer' ? 'interactive' : '';
 
-    const tabName = sel ? formatBrowserName(sel.browser) : 'browser';
-    btnFront.textContent = 'Open in ' + tabName;
+    const tabName = sel ? formatBrowserName(sel.browser) : t('genericBrowser');
+    btnFront.textContent = t('openInBrowser', { browser: tabName });
 
     const watched = state.tabs.find(t => t.id === state.watchedTabId);
     if (document.activeElement !== urlInput) {
@@ -755,64 +895,62 @@
     if (!state.connected) {
       if (state.connecting) {
         showEmpty(
-          'Connecting to Browsen...',
-          'Waiting for the Browsen native host and background daemon.',
-          [{ label: 'Retry', primary: true, onClick: () => cmd('retry') }],
+          t('connectingTitle'),
+          t('connectingDesc'),
+          [{ label: t('btnRetry'), primary: true, onClick: () => cmd('retry') }],
         );
       } else if (errCode === 'NATIVE_HOST_NOT_FOUND') {
         const hint = state.nativeHostHint || '%LOCALAPPDATA%\\Browsen\\native-host or ~/.browsen/native-host';
         showEmpty(
-          'Browsen native host not found',
-          `This viewer requires Browsen and its browser extension installed on this machine (expected native host folder: ${hint}).`,
-          [{ label: 'Retry', primary: true, onClick: () => cmd('retry') }],
+          t('nativeHostNotFoundTitle'),
+          t('nativeHostNotFoundDesc', { hint }),
+          [{ label: t('btnRetry'), primary: true, onClick: () => cmd('retry') }],
         );
       } else {
         showEmpty(
-          'Disconnected from Browsen daemon',
-          'Make sure Browsen is installed and its background daemon is running, then retry.',
-          [{ label: 'Retry', primary: true, onClick: () => cmd('retry') }],
+          t('disconnectedTitle'),
+          t('disconnectedDesc'),
+          [{ label: t('btnRetry'), primary: true, onClick: () => cmd('retry') }],
         );
       }
     } else if (!sel) {
       showEmpty(
-        'No browsers connected',
-        'Open Chrome, Brave, or another supported browser with the Browsen extension installed and enabled.',
+        t('noBrowsersTitle'),
+        t('noBrowsersDesc'),
       );
     } else if (!sel.supported) {
       showEmpty(
-        `Reload Browsen in ${tabName}`,
-        'The connected extension version is older than the live viewer. Reload it from your browser extensions page to enable streaming.',
+        t('reloadExtTitle', { browser: tabName }),
+        t('reloadExtDesc'),
       );
     } else if (sel.access === 'off') {
       showEmpty(
-        `Live viewer disabled in ${tabName}`,
-        'Open the Browsen extension popup and switch "Live Viewer" to "Agent tabs only" or "All tabs".',
+        t('viewerDisabledTitle', { browser: tabName }),
+        t('viewerDisabledDesc'),
       );
     } else if (activeError && activeError.code !== 'AGENT_BUSY') {
       const msgs = {
-        NOT_VIEWABLE: ['Internal browser page', 'Browsers block live streaming on internal pages (chrome://, brave://, or extension store pages).'],
-        SITE_BLOCKED: ['Site blocked by policy', 'Your sites.json policy blocks access to this URL.'],
-        ACCESS_OFF: ['Access restricted', 'Switch the Browsen popup to "All tabs" if you want to view personal tabs as well.'],
-        CANCELED_BY_USER: ['Debugging canceled', 'You clicked Cancel on the browser debugging bar. Select a tab to reconnect.'],
-        ATTACH_FAILED: ['Could not attach to tab', 'The tab may be closed or locked by another extension.'],
-        EXTENSION_DISCONNECTED: ['Extension disconnected', 'Waiting for the browser extension to reconnect...'],
+        NOT_VIEWABLE: [t('errNotViewableTitle'), t('errNotViewableDesc')],
+        SITE_BLOCKED: [t('errSiteBlockedTitle'), t('errSiteBlockedDesc')],
+        ACCESS_OFF: [t('errAccessOffTitle'), t('errAccessOffDesc')],
+        CANCELED_BY_USER: [t('errCanceledTitle'), t('errCanceledDesc')],
+        ATTACH_FAILED: [t('errAttachFailedTitle'), t('errAttachFailedDesc')],
+        EXTENSION_DISCONNECTED: [t('errExtensionDisconnectedTitle'), t('errExtensionDisconnectedDesc')],
       };
-      const [t, d] = msgs[activeError.code] || ['Viewer notice', activeError.code];
+      const [titleText, descText] = msgs[activeError.code] || [t('errNoticeTitle'), activeError.message || activeError.code];
       const acts = [];
-      if (state.watchedTabId !== null) acts.push({ label: 'Open in ' + tabName, primary: true, onClick: () => cmd('tab', { tabOp: 'front', tabId: state.watchedTabId }) });
+      if (state.watchedTabId !== null) acts.push({ label: t('openInBrowser', { browser: tabName }), primary: true, onClick: () => cmd('tab', { tabOp: 'front', tabId: state.watchedTabId }) });
       if (activeError.code === 'CANCELED_BY_USER' && state.watchedTabId !== null) {
-        acts.push({ label: 'Reconnect', onClick: () => { activeError = null; cmd('selectTab', { tabId: state.watchedTabId }); } });
+        acts.push({ label: t('btnReconnect'), onClick: () => { activeError = null; cmd('selectTab', { tabId: state.watchedTabId }); } });
       }
-      showEmpty(t, d, acts);
+      showEmpty(titleText, descText, acts);
     } else if (!state.tabs.length && !lastFrame) {
       showEmpty(
-        sel.access === 'agent' ? `No agent tabs in ${tabName}` : `No viewable tabs in ${tabName}`,
-        sel.access === 'agent'
-          ? 'When an agent opens a page in Browsen it will appear here automatically. To include personal tabs, choose "All tabs" in the Browsen popup.'
-          : 'Open a web page in the browser to view it here.',
+        sel.access === 'agent' ? t('noAgentTabsTitle', { browser: tabName }) : t('noViewableTabsTitle', { browser: tabName }),
+        sel.access === 'agent' ? t('noAgentTabsDesc') : t('noViewableTabsDesc'),
       );
     } else if (!lastFrame) {
-      showEmpty('Loading live view...', watched?.url || '');
+      showEmpty(t('loadingViewTitle'), watched?.url || '');
     } else {
       hideEmpty();
     }
@@ -1006,6 +1144,16 @@
 
   function handleIncomingEvent(event, payload) {
     if (event === 'state') {
+      const nextLocale = typeof payload.locale === 'string' && payload.locale ? payload.locale : 'en';
+      const nextMessages = payload.messages && typeof payload.messages === 'object' ? payload.messages : null;
+      if (nextLocale !== currentLocale || (!hasServerMessages && nextMessages)) {
+        currentLocale = nextLocale;
+        messages = nextMessages || DEFAULT_MESSAGES;
+        hasServerMessages = !!nextMessages;
+        tabsSig = '';
+        browserSelect.dataset.sig = '';
+        applyStaticTranslations();
+      }
       const tabChanged = payload.watchedTabId !== state.watchedTabId;
       const zoomChanged = payload.zoom !== state.zoom || payload.autoZoom !== state.autoZoom || payload.fitMode !== state.fitMode;
       state = payload;
@@ -1038,8 +1186,13 @@
       activeError = payload;
       renderTop();
     } else if (event === 'activity') {
-      if (payload.state === 'start') footActivity.textContent = `Agent: ${payload.action}...`;
-      else if (payload.state === 'end') footActivity.textContent = 'Ready';
+      if (payload.state === 'start') {
+        lastActivity = { state: 'start', action: payload.action || '' };
+        applyActivityText();
+      } else if (payload.state === 'end') {
+        lastActivity = { state: 'end', action: '' };
+        applyActivityText();
+      }
       if (payload.point && lastFrame && payload.tabId === state.watchedTabId) {
         const rect = canvas.getBoundingClientRect();
         const stageRect = stage.getBoundingClientRect();
@@ -1071,7 +1224,7 @@
     (async function loop() {
       while (true) {
         try {
-          await orca.plugin.request('lease', measureStage(), { timeoutMs: 110_000 });
+          await orca.plugin.request('lease', { ...measureStage(), locales: clientLocales() }, { timeoutMs: 110_000 });
         } catch {
           await new Promise(r => setTimeout(r, 1000));
         }
@@ -1085,7 +1238,7 @@
       ws.binaryType = 'arraybuffer';
       directClientWs = ws;
       ws.onopen = () => {
-        ws.send(JSON.stringify({ type: 'resize', ...measureStage() }));
+        ws.send(JSON.stringify({ type: 'resize', ...measureStage(), locales: clientLocales() }));
       };
       ws.onmessage = e => {
         if (typeof e.data === 'string') {
@@ -1116,6 +1269,7 @@
   }
 
   initRenderer();
+  applyStaticTranslations();
   if (IS_ORCA_PANEL) startOrcaBridge();
   else startDirectWsClient();
   renderTop();

@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { getMessages, resolveLocale, t } from './i18n.mjs';
 
 const PLUGIN_DIR = dirname(fileURLToPath(import.meta.url));
 const PANEL_HTML_PATH = join(PLUGIN_DIR, 'panel.html');
@@ -28,6 +29,10 @@ const NATIVE_HOST_HINT = process.platform === 'win32'
   : '~/.browsen/native-host';
 
 let orcaApi;
+let settingsSubscription = null;
+let languageSetting = 'auto';
+let preferredClientLocales = null;
+let currentLocale = resolveLocale(languageSetting);
 let peer = null;
 let connecting = false;
 let connectAttempt = 0;
@@ -549,16 +554,56 @@ function currentSelection() {
   return wanted;
 }
 
+function normalizeClientLocales(input) {
+  if (!input || typeof input !== 'object') return null;
+  if (Array.isArray(input.locales)) {
+    const list = input.locales.filter(item => typeof item === 'string' && item.trim()).slice(0, 8);
+    if (list.length) return list;
+  }
+  if (typeof input.locale === 'string' && input.locale.trim()) {
+    return [input.locale.trim()];
+  }
+  return null;
+}
+
+function localizedErrorText(code) {
+  if (code === 'NATIVE_HOST_NOT_FOUND') return t(currentLocale, 'nativeHostNotFoundTitle');
+  if (code === 'DAEMON_UNAVAILABLE') return t(currentLocale, 'errDaemonUnavailable');
+  return null;
+}
+
+function refreshLocale(nextSetting = languageSetting, nextClientLocales = preferredClientLocales) {
+  languageSetting = typeof nextSetting === 'string' && nextSetting.trim() ? nextSetting.trim() : 'auto';
+  if (nextClientLocales) preferredClientLocales = nextClientLocales;
+  const resolved = resolveLocale(languageSetting, preferredClientLocales);
+  const changed = resolved !== currentLocale;
+  currentLocale = resolved;
+  return changed;
+}
+
+async function readLanguageSetting() {
+  if (!orcaApi?.settings?.get) return 'auto';
+  try {
+    const raw = await orcaApi.settings.get();
+    return typeof raw?.language === 'string' && raw.language.trim() ? raw.language.trim() : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
 function currentUiSnapshot() {
   const sel = currentSelection();
   const key = sel ? browserKey(sel.browser, sel.profile) : browserKey(selectedBrowser, selectedProfile);
   return {
+    locale: currentLocale,
+    messages: getMessages(currentLocale),
     connected: !!peer,
     connecting,
     directWs: !!(extSocket && !extSocket.destroyed),
     fastViewCount: fastClients.size,
     panic: panicActive,
     lastError,
+    lastErrorText: localizedErrorText(lastError),
     nativeHostHint: NATIVE_HOST_HINT,
     browsers,
     selectedBrowser,
@@ -806,7 +851,7 @@ async function connectBridgeNow() {
       ? 'NATIVE_HOST_NOT_FOUND'
       : 'DAEMON_UNAVAILABLE';
     lastError = code;
-    broadcastEvent('error', { code });
+    broadcastEvent('error', { code, message: localizedErrorText(code) ?? code });
     pushUiSnapshot();
     scheduleReconnect();
   }
@@ -833,6 +878,10 @@ function handleInputMessage(input) {
 }
 
 function handleResize(input) {
+  const nextLocales = normalizeClientLocales(input);
+  if (nextLocales && refreshLocale(languageSetting, nextLocales)) {
+    pushUiSnapshot();
+  }
   if (typeof input.viewWidth !== 'number' || typeof input.viewHeight !== 'number') return;
   const nextVW = Math.max(320, Math.min(2400, Math.round(input.viewWidth)));
   const nextVH = Math.max(240, Math.min(2400, Math.round(input.viewHeight)));
@@ -1031,12 +1080,22 @@ async function loadPrefs() {
 
 export default async function activate(orca) {
   orcaApi = orca;
+  refreshLocale(await readLanguageSetting());
   await loadPrefs();
 
+  if (orca.settings?.onDidChange) {
+    settingsSubscription = orca.settings.onDidChange(async () => {
+      const nextLang = await readLanguageSetting();
+      if (refreshLocale(nextLang) || hasAnyClient()) {
+        pushUiSnapshot();
+      }
+    });
+  }
+
   orca.commands.register('stop', () => {
-    if (!peer) return 'Browsen is not connected.';
+    if (!peer) return t(currentLocale, 'cmdStopNotConnected');
     sendBridge({ type: 'viewer:panic' });
-    return 'Emergency stop sent to Browsen.';
+    return t(currentLocale, 'cmdStopSent');
   });
 
   orca.panels.handle('lease', (input, ctx) => {
@@ -1044,6 +1103,8 @@ export default async function activate(orca) {
     idleCloseTimer = null;
     const panelId = ctx.panel.id;
     activePanels.add(panelId);
+    const nextLocales = normalizeClientLocales(input);
+    if (nextLocales) refreshLocale(languageSetting, nextLocales);
     let resized = false;
     if (input && typeof input === 'object') {
       if (typeof input.viewWidth === 'number' && input.viewWidth >= 280) {
@@ -1093,6 +1154,13 @@ export function deactivate() {
   clearTimeout(idleCloseTimer);
   clearTimeout(resizeTimer);
   clearTimeout(ackPaceTimer);
+  if (settingsSubscription) {
+    try {
+      if (typeof settingsSubscription.dispose === 'function') settingsSubscription.dispose();
+      else if (typeof settingsSubscription === 'function') settingsSubscription();
+    } catch { /* ignore */ }
+    settingsSubscription = null;
+  }
   activePanels.clear();
   disconnectBridge();
   stopLocalServer();

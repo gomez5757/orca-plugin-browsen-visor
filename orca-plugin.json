@@ -5,7 +5,7 @@
   "id": "browsen-visor",
   "publisher": "gomez5757",
   "name": "Browsen Live Viewer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Streams live Chrome, Brave, and other Chromium tabs connected to Browsen inside Orca's sidebar, with optional mouse and keyboard control.",
   "license": "MIT",
   "repository": "https://github.com/gomez5757/orca-plugin-browsen-visor",
@@ -30,11 +30,35 @@
         "id": "stop",
         "title": "Browsen: Emergency Stop"
       }
+    ],
+    "settings": [
+      {
+        "key": "language",
+        "title": "Language",
+        "description": "Display language for the viewer panel and messages (auto, en, zh-CN, es, ja, ko, pt-BR, de, fr, ru).",
+        "type": "string",
+        "enum": [
+          "auto",
+          "en",
+          "zh-CN",
+          "es",
+          "ja",
+          "ko",
+          "pt-BR",
+          "de",
+          "fr",
+          "ru"
+        ],
+        "default": "auto"
+      }
     ]
   },
   "capabilities": [
     {
       "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
     }
   ]
 }
