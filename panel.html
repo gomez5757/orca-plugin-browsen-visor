@@ -1,0 +1,1125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Browsen Live Viewer</title>
+<style>
+  :root {
+    --bg: var(--orca-bg, #111317);
+    --surface: var(--orca-surface, #181b21);
+    --surface-2: var(--orca-surface-elevated, #22262e);
+    --border: var(--orca-border, rgba(255,255,255,0.1));
+    --fg: var(--orca-fg, #e6e8ec);
+    --muted: var(--orca-fg-muted, #9aa1ad);
+    --accent: #3b82f6;
+    --accent-soft: rgba(59,130,246,0.22);
+    --accent-text: #93c5fd;
+    --green: #2ecc71;
+    --red: #e5534b;
+    --amber: #e2a336;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font: 12px/1.35 system-ui, -apple-system, Segoe UI, sans-serif;
+    overflow: hidden; user-select: none;
+  }
+  .app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+  .bar {
+    display: flex; align-items: center; gap: 4px;
+    padding: 4px 6px; background: var(--surface);
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .bar-tabs {
+    display: flex; align-items: center; gap: 3px;
+    padding: 3px 6px; background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto; flex-shrink: 0; scrollbar-width: thin;
+  }
+  .bar-tabs::-webkit-scrollbar { height: 4px; }
+  .bar-tabs::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  select, input, button {
+    font: inherit; color: var(--fg); background: var(--surface-2);
+    border: 1px solid var(--border); border-radius: 5px;
+    padding: 3px 7px; outline: none;
+  }
+  button { cursor: pointer; white-space: nowrap; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.danger { background: rgba(229,83,75,0.16); color: #ff8e88; border-color: rgba(229,83,75,0.45); }
+  button.danger:hover { background: var(--red); color: #fff; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; background: var(--muted); }
+  .dot.ok { background: var(--green); }
+  .dot.warn { background: var(--amber); }
+  .dot.err { background: var(--red); }
+  .spacer { flex: 1; }
+  .tab {
+    display: inline-flex; align-items: center; gap: 5px;
+    max-width: 170px; padding: 3px 6px; border-radius: 5px;
+    background: var(--surface); border: 1px solid transparent;
+    color: var(--muted); cursor: pointer; flex-shrink: 0;
+  }
+  .tab.selected { background: var(--surface-2); border-color: var(--accent); color: var(--fg); }
+  .tab .t-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab .badge {
+    font-size: 10px; padding: 0 4px; border-radius: 3px;
+    background: var(--accent-soft); color: var(--accent-text); flex-shrink: 0;
+  }
+  .tab .t-close {
+    border: none; background: transparent; color: var(--muted);
+    padding: 0 2px; font-size: 13px; line-height: 1;
+  }
+  .tab .t-close:hover { color: var(--fg); }
+  .tabs-sep { font-size: 10px; color: var(--muted); padding: 0 4px; flex-shrink: 0; }
+  .url-input { flex: 1; min-width: 72px; user-select: text; }
+  .stage {
+    position: relative; flex: 1; overflow: hidden;
+    background: #0b0d10; display: flex; align-items: flex-start; justify-content: center;
+  }
+  .stage.scrollable { overflow: auto; justify-content: flex-start; }
+  canvas { display: block; flex: none; outline: none; cursor: default; }
+  canvas.interactive { cursor: pointer; }
+  .overlay-cursor {
+    position: absolute; pointer-events: none; z-index: 5;
+    width: 16px; height: 16px; margin: -2px 0 0 -2px;
+    transition: transform 80ms linear; display: none;
+  }
+  .ripple {
+    position: absolute; pointer-events: none; z-index: 4;
+    width: 24px; height: 24px; margin: -12px 0 0 -12px;
+    border: 2px solid var(--accent); border-radius: 50%;
+    animation: pop 420ms ease-out forwards;
+  }
+  @keyframes pop {
+    from { transform: scale(0.35); opacity: 0.95; }
+    to { transform: scale(1.7); opacity: 0; }
+  }
+  .banner {
+    display: none; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 6px 8px; background: rgba(226,163,54,0.14);
+    border-bottom: 1px solid rgba(226,163,54,0.35); color: var(--fg); flex-shrink: 0;
+  }
+  .banner.show { display: flex; }
+  .banner.err { background: rgba(229,83,75,0.14); border-color: rgba(229,83,75,0.35); }
+  .empty {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px;
+    padding: 20px; text-align: center; color: var(--muted);
+    background: rgba(11,13,16,0.88); z-index: 6;
+  }
+  .empty[hidden] { display: none; }
+  .empty strong { color: var(--fg); font-size: 13px; }
+  #empty-desc { max-width: 360px; line-height: 1.45; }
+  #empty-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .status-foot {
+    display: flex; align-items: center; gap: 8px;
+    padding: 3px 8px; font-size: 11px; color: var(--muted);
+    background: var(--surface); border-top: 1px solid var(--border); flex-shrink: 0;
+  }
+  #ime {
+    position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <span id="conn-dot" class="dot"></span>
+    <select id="browser-select" title="Browser"></select>
+    <button id="btn-follow" type="button" title="Automatically follow the tab where the agent is working">Follow</button>
+    <button id="btn-control" type="button" title="Enable mouse and keyboard control on this tab">Control</button>
+    <button id="btn-fast" type="button" title="Open this view in Orca's embedded browser at 60 FPS with unrestricted input">60 FPS</button>
+    <div class="spacer"></div>
+    <button id="btn-panic" type="button" class="danger" title="Browsen emergency stop">Stop</button>
+  </div>
+
+  <div class="bar-tabs" id="tabs-bar"></div>
+
+  <div class="bar">
+    <button id="btn-back" type="button" title="Back">←</button>
+    <button id="btn-fwd" type="button" title="Forward">→</button>
+    <button id="btn-reload" type="button" title="Reload">↻</button>
+    <input id="url-input" class="url-input" type="text" placeholder="https://..." spellcheck="false" autocomplete="off">
+    <button id="btn-zoom-out" type="button" title="Zoom out (Ctrl + scroll down)">−</button>
+    <button id="btn-zoom-val" type="button" title="Zoom (click to toggle Auto / 100%)">Auto</button>
+    <button id="btn-zoom-in" type="button" title="Zoom in (Ctrl + scroll up)">+</button>
+    <button id="btn-fit" type="button" title="Toggle between fitting the panel or desktop viewport size">Fit</button>
+    <button id="btn-front" type="button" title="Bring this tab to the front in the real browser">Open</button>
+  </div>
+
+  <div id="banner" class="banner"></div>
+
+  <div id="stage" class="stage">
+    <canvas id="view" tabindex="0"></canvas>
+    <svg id="agent-cursor" class="overlay-cursor" viewBox="0 0 24 24">
+      <path d="M4 3l14 9-6.2 1.4L9 20z" fill="#4f8cff" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/>
+    </svg>
+    <div id="empty" class="empty">
+      <strong id="empty-title">Connecting to Browsen...</strong>
+      <div id="empty-desc"></div>
+      <div id="empty-actions"></div>
+    </div>
+  </div>
+
+  <div class="status-foot">
+    <span id="foot-activity">Ready</span>
+    <span class="spacer"></span>
+    <span id="foot-info"></span>
+  </div>
+</div>
+<textarea id="ime" aria-label="Browser keyboard input"></textarea>
+
+<script>
+(() => {
+  const IS_ORCA_PANEL = typeof window.orca !== 'undefined' && !!window.orca?.plugin;
+  const FRAME_HEADER_BYTES = 28;
+  const ZOOM_STEPS = [0.45, 0.55, 0.65, 0.75, 0.85, 0.9, 1.0, 1.1, 1.25, 1.5];
+
+  const $ = id => document.getElementById(id);
+  const connDot = $('conn-dot');
+  const browserSelect = $('browser-select');
+  const btnFollow = $('btn-follow');
+  const btnControl = $('btn-control');
+  const btnFast = $('btn-fast');
+  const btnPanic = $('btn-panic');
+  const tabsBar = $('tabs-bar');
+  const btnBack = $('btn-back');
+  const btnFwd = $('btn-fwd');
+  const btnReload = $('btn-reload');
+  const urlInput = $('url-input');
+  const btnZoomOut = $('btn-zoom-out');
+  const btnZoomVal = $('btn-zoom-val');
+  const btnZoomIn = $('btn-zoom-in');
+  const btnFit = $('btn-fit');
+  const btnFront = $('btn-front');
+  const banner = $('banner');
+  const stage = $('stage');
+  const canvas = $('view');
+  const agentCursor = $('agent-cursor');
+  const empty = $('empty');
+  const emptyTitle = $('empty-title');
+  const emptyDesc = $('empty-desc');
+  const emptyActions = $('empty-actions');
+  const footActivity = $('foot-activity');
+  const footInfo = $('foot-info');
+  const ime = $('ime');
+
+  if (!IS_ORCA_PANEL) {
+    btnFast.style.display = 'none';
+  }
+
+  let state = {
+    connected: false, connecting: false, directWs: false, fastViewCount: 0, panic: false,
+    lastError: null, nativeHostHint: '', browsers: [],
+    selectedBrowser: '', selectedProfile: null, watchedTabId: null,
+    controlOwner: 'none', followAgent: true, fitMode: 'fit', autoZoom: true, zoom: 1.0, tabs: [], meta: null,
+  };
+  let lastFrame = null; // { tabId, vw, vh, w, h, seq, drawW, drawH }
+  let frameGen = 0;
+  let tabsSig = '';
+  let activeError = null;
+  let composing = false;
+  let suppressNextInput = false;
+  let fpsCount = 0;
+  let fpsDisplay = 0;
+  let lastFpsAt = Date.now();
+  let agentCursorHide = null;
+  let directClientWs = null;
+
+  // --- Off-main-thread Web Worker + OffscreenCanvas decoder/painter (zero UI stalls, single-slot drop-oldest) ---
+  let renderWorker = null;
+  let fallbackCtx = null;
+  let fallbackBitmap = null;
+  let fallbackPending = null;
+  let fallbackDecoding = false;
+
+  function formatBrowserName(browser) {
+    const key = String(browser || '').toLowerCase();
+    if (key === 'brave') return 'Brave';
+    if (key === 'chrome') return 'Chrome';
+    if (key === 'edge') return 'Edge';
+    if (key === 'firefox') return 'Firefox';
+    return browser ? String(browser) : 'browser';
+  }
+
+  function computeLayout(sw, sh, vw, vh) {
+    const boxW = Math.max(100, stage.clientWidth);
+    const boxH = Math.max(100, stage.clientHeight);
+    const scale = state.fitMode === 'contain'
+      ? Math.min(boxW / sw, boxH / sh)
+      : (boxW / sw) * effectiveZoom();
+    const drawW = Math.max(1, Math.round(sw * scale));
+    const drawH = Math.max(1, Math.round(sh * scale));
+    stage.classList.toggle('scrollable', drawW > boxW + 2 || drawH > boxH + 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    return { drawW, drawH, cw: Math.round(drawW * dpr), ch: Math.round(drawH * dpr) };
+  }
+
+  function initRenderer() {
+    if (typeof canvas.transferControlToOffscreen === 'function' && typeof Worker === 'function' && typeof Blob === 'function') {
+      try {
+        const workerSrc = `
+          let canvas = null, ctx = null, gen = 0, lastBitmap = null, pending = null, busy = false;
+          function paint(bmp, cw, ch) {
+            if (!canvas || !ctx) return;
+            if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+            ctx.drawImage(bmp, 0, 0, cw, ch);
+          }
+          async function drain() {
+            if (busy) return;
+            busy = true;
+            try {
+              while (pending) {
+                const job = pending;
+                pending = null;
+                if (job.gen !== gen) continue;
+                let bmp = null;
+                try {
+                  bmp = await createImageBitmap(new Blob([job.buf], { type: 'image/jpeg' }));
+                  if (job.gen !== gen) { bmp.close(); continue; }
+                  const sw = bmp.width || job.vw || 1280;
+                  const sh = bmp.height || job.vh || 800;
+                  paint(bmp, job.cw, job.ch);
+                  if (lastBitmap) lastBitmap.close();
+                  lastBitmap = bmp;
+                  bmp = null;
+                  self.postMessage({ type: 'painted', gen: job.gen, tabId: job.tabId, seq: job.seq, sw, sh, vw: job.vw, vh: job.vh });
+                } catch {
+                  if (bmp) try { bmp.close(); } catch {}
+                }
+              }
+            } finally {
+              busy = false;
+            }
+          }
+          self.onmessage = e => {
+            const m = e.data;
+            if (m.type === 'init') {
+              canvas = m.canvas;
+              ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
+            } else if (m.type === 'clear') {
+              gen = m.gen;
+              pending = null;
+              if (lastBitmap) { lastBitmap.close(); lastBitmap = null; }
+              if (canvas && ctx) { canvas.width = 1; canvas.height = 1; ctx.clearRect(0, 0, 1, 1); }
+            } else if (m.type === 'resize') {
+              if (lastBitmap) paint(lastBitmap, m.cw, m.ch);
+            } else if (m.type === 'frame') {
+              if (m.gen !== gen) return;
+              pending = m;
+              void drain();
+            }
+          };
+        `;
+        const url = URL.createObjectURL(new Blob([workerSrc], { type: 'application/javascript' }));
+        const worker = new Worker(url);
+        URL.revokeObjectURL(url);
+        const offscreen = canvas.transferControlToOffscreen();
+        worker.postMessage({ type: 'init', canvas: offscreen }, [offscreen]);
+        worker.onmessage = e => {
+          const m = e.data;
+          if (m.type === 'painted' && m.gen === frameGen) {
+            onFramePainted(m);
+          }
+        };
+        renderWorker = worker;
+        return;
+      } catch { /* Fall back to main-thread canvas */ }
+    }
+    fallbackCtx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
+  }
+
+  function onFramePainted(m) {
+    const layout = computeLayout(m.sw, m.sh, m.vw, m.vh);
+    if (canvas.style.width !== layout.drawW + 'px') canvas.style.width = layout.drawW + 'px';
+    if (canvas.style.height !== layout.drawH + 'px') canvas.style.height = layout.drawH + 'px';
+    lastFrame = { tabId: m.tabId, vw: m.vw, vh: m.vh, w: m.sw, h: m.sh, seq: m.seq, drawW: layout.drawW, drawH: layout.drawH };
+    if (state.autoZoom && state.fitMode === 'fit') {
+      btnZoomVal.textContent = `Auto ${Math.round(effectiveZoom() * 100)}%`;
+    }
+    fpsCount++;
+    const now = Date.now();
+    if (now - lastFpsAt >= 1000) {
+      fpsDisplay = Math.round(fpsCount * 1000 / (now - lastFpsAt));
+      fpsCount = 0;
+      lastFpsAt = now;
+      updateFootInfo();
+    }
+    hideEmpty();
+  }
+
+  function clearCanvas() {
+    frameGen++;
+    lastFrame = null;
+    canvas.style.width = '0px';
+    canvas.style.height = '0px';
+    if (renderWorker) {
+      renderWorker.postMessage({ type: 'clear', gen: frameGen });
+    } else if (fallbackCtx) {
+      if (fallbackBitmap) { fallbackBitmap.close(); fallbackBitmap = null; }
+      fallbackPending = null;
+      canvas.width = 1;
+      canvas.height = 1;
+      fallbackCtx.clearRect(0, 0, 1, 1);
+    }
+  }
+
+  function submitFrameBuffer(meta, buf) {
+    if (meta.tabId !== state.watchedTabId) return;
+    activeError = null;
+    const sw = meta.vw || meta.w || 1280;
+    const sh = meta.vh || meta.h || 800;
+    const layout = computeLayout(sw, sh, meta.vw, meta.vh);
+    if (canvas.style.width !== layout.drawW + 'px') canvas.style.width = layout.drawW + 'px';
+    if (canvas.style.height !== layout.drawH + 'px') canvas.style.height = layout.drawH + 'px';
+
+    if (renderWorker) {
+      renderWorker.postMessage(
+        { type: 'frame', gen: frameGen, tabId: meta.tabId, seq: meta.seq, vw: meta.vw, vh: meta.vh, cw: layout.cw, ch: layout.ch, buf },
+        [buf],
+      );
+      return;
+    }
+
+    fallbackPending = { gen: frameGen, meta, layout, buf };
+    if (fallbackDecoding) return;
+    fallbackDecoding = true;
+    (async () => {
+      try {
+        while (fallbackPending) {
+          const job = fallbackPending;
+          fallbackPending = null;
+          if (job.gen !== frameGen) continue;
+          let bmp = null;
+          try {
+            bmp = await createImageBitmap(new Blob([job.buf], { type: 'image/jpeg' }));
+            if (job.gen !== frameGen) { bmp.close(); continue; }
+            if (canvas.width !== job.layout.cw || canvas.height !== job.layout.ch) {
+              canvas.width = job.layout.cw;
+              canvas.height = job.layout.ch;
+            }
+            fallbackCtx.drawImage(bmp, 0, 0, job.layout.cw, job.layout.ch);
+            if (fallbackBitmap) fallbackBitmap.close();
+            fallbackBitmap = bmp;
+            bmp = null;
+            onFramePainted({
+              gen: job.gen, tabId: job.meta.tabId, seq: job.meta.seq,
+              sw: fallbackBitmap.width || job.meta.vw, sh: fallbackBitmap.height || job.meta.vh,
+              vw: job.meta.vw, vh: job.meta.vh,
+            });
+          } catch {
+            if (bmp) try { bmp.close(); } catch {}
+          }
+        }
+      } finally {
+        fallbackDecoding = false;
+      }
+    })();
+  }
+
+  function decodeBase64ToArrayBuffer(b64) {
+    if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(b64).buffer;
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+
+  // --- Transport adapter (Orca panel bridge OR direct 60fps loopback WebSocket) ---
+  function measureStage() {
+    const viewWidth = Math.max(320, Math.round(stage.clientWidth));
+    const viewHeight = Math.max(240, Math.round(stage.clientHeight));
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    return {
+      viewWidth,
+      viewHeight,
+      dpr,
+      width: Math.max(320, Math.round(viewWidth * dpr)),
+      height: Math.max(240, Math.round(viewHeight * dpr)),
+    };
+  }
+
+  const cmd = (op, extra = {}) => {
+    if (IS_ORCA_PANEL) {
+      return orca.plugin.request('cmd', { op, ...extra }).catch(() => undefined);
+    }
+    if (directClientWs && directClientWs.readyState === WebSocket.OPEN) {
+      directClientWs.send(JSON.stringify({ type: 'cmd', op, ...extra }));
+    }
+    return Promise.resolve();
+  };
+
+  // Token bucket for Orca panel's 12 req/s cap: discrete clicks/keys fire at 0ms; moves/wheel coalesce smoothly.
+  let bucketTokens = 5;
+  let bucketLastAt = performance.now();
+  const BUCKET_MAX = 5;
+  const BUCKET_RATE_PER_MS = 10.5 / 1000;
+
+  let queuedEvents = [];
+  let pendingMove = null;
+  let pendingWheel = null;
+  let flushTimer = null;
+  let rafScheduled = false;
+  let sizeDirty = false;
+
+  function refillBucket() {
+    const now = performance.now();
+    bucketTokens = Math.min(BUCKET_MAX, bucketTokens + (now - bucketLastAt) * BUCKET_RATE_PER_MS);
+    bucketLastAt = now;
+  }
+
+  function sendInputBatch(events, includeSize) {
+    const dims = includeSize ? measureStage() : null;
+    if (IS_ORCA_PANEL) {
+      void orca.plugin.request('tick', {
+        ...(events.length > 0 && { events }),
+        ...(dims || {}),
+      }).catch(() => undefined);
+      return;
+    }
+    if (directClientWs && directClientWs.readyState === WebSocket.OPEN) {
+      if (events.length > 0) directClientWs.send(JSON.stringify({ type: 'input', events }));
+      if (dims) directClientWs.send(JSON.stringify({ type: 'resize', ...dims }));
+    }
+  }
+
+  function flushInputNow() {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+    rafScheduled = false;
+    if (pendingMove) { queuedEvents.push(pendingMove); pendingMove = null; }
+    if (pendingWheel) { queuedEvents.push(pendingWheel); pendingWheel = null; }
+    const sendSize = sizeDirty;
+    if (!queuedEvents.length && !sendSize) return;
+
+    if (IS_ORCA_PANEL) {
+      refillBucket();
+      if (bucketTokens < 1) {
+        const waitMs = Math.ceil((1 - bucketTokens) / BUCKET_RATE_PER_MS) + 4;
+        flushTimer = setTimeout(flushInputNow, waitMs);
+        return;
+      }
+      bucketTokens -= 1;
+    }
+    sizeDirty = false;
+    const batch = queuedEvents.splice(0, 64);
+    sendInputBatch(batch, sendSize);
+    if (queuedEvents.length > 0) scheduleInputFlush(false);
+  }
+
+  function scheduleInputFlush(urgent) {
+    if (!IS_ORCA_PANEL) {
+      if (urgent) { flushInputNow(); return; }
+      if (!rafScheduled) {
+        rafScheduled = true;
+        requestAnimationFrame(flushInputNow);
+      }
+      return;
+    }
+    if (urgent) {
+      refillBucket();
+      if (bucketTokens >= 1) {
+        flushInputNow();
+        return;
+      }
+    }
+    if (!flushTimer) {
+      flushTimer = setTimeout(flushInputNow, urgent ? 25 : 80);
+    }
+  }
+
+  function queueInput(ev, urgent = false) {
+    if (ev.kind === 'mouse' && ev.type === 'mouseMoved' && !ev.buttons) {
+      pendingMove = ev;
+      scheduleInputFlush(false);
+      return;
+    }
+    if (ev.kind === 'mouse' && ev.type === 'mouseWheel') {
+      const firstWheel = !pendingWheel && !flushTimer;
+      if (pendingWheel) {
+        pendingWheel.deltaX = (pendingWheel.deltaX || 0) + (ev.deltaX || 0);
+        pendingWheel.deltaY = (pendingWheel.deltaY || 0) + (ev.deltaY || 0);
+        pendingWheel.x = ev.x;
+        pendingWheel.y = ev.y;
+      } else {
+        pendingWheel = { ...ev };
+      }
+      scheduleInputFlush(firstWheel);
+      return;
+    }
+    if (pendingMove) { queuedEvents.push(pendingMove); pendingMove = null; }
+    if (pendingWheel) { queuedEvents.push(pendingWheel); pendingWheel = null; }
+    queuedEvents.push(ev);
+    scheduleInputFlush(urgent);
+  }
+
+  function effectiveZoom() {
+    return state.fitMode === 'contain' || state.autoZoom ? 1 : (state.zoom || 1);
+  }
+
+  function stepZoom(dir) {
+    const cur = effectiveZoom();
+    let next = cur;
+    if (dir > 0) {
+      next = ZOOM_STEPS.find(z => z > cur + 0.02) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
+    } else {
+      for (let i = ZOOM_STEPS.length - 1; i >= 0; i--) {
+        if (ZOOM_STEPS[i] < cur - 0.02) { next = ZOOM_STEPS[i]; break; }
+      }
+    }
+    cmd('setZoom', { value: next });
+  }
+
+  function currentBrowserEntry() {
+    return state.browsers.find(b => b.browser === state.selectedBrowser && (b.profile || null) === (state.selectedProfile || null))
+      || state.browsers.find(b => b.browser === state.selectedBrowser);
+  }
+
+  function updateFootInfo() {
+    const sel = currentBrowserEntry();
+    const tabName = sel ? formatBrowserName(sel.browser) : '';
+    const modeTag = !IS_ORCA_PANEL ? ' · 60fps WS' : state.directWs ? ' · direct' : '';
+    footInfo.textContent = `${sel ? `${tabName} · ${sel.access}` : ''}${modeTag}${fpsDisplay ? ` · ${fpsDisplay} fps` : ''}`;
+  }
+
+  function showEmpty(title, desc, buttons = []) {
+    emptyTitle.textContent = title;
+    emptyDesc.textContent = desc || '';
+    emptyActions.innerHTML = '';
+    for (const b of buttons) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.textContent = b.label;
+      if (b.primary) el.className = 'active';
+      el.onclick = b.onClick;
+      emptyActions.append(el);
+    }
+    empty.hidden = false;
+  }
+
+  function hideEmpty() {
+    empty.hidden = true;
+  }
+
+  function renderBanner() {
+    banner.innerHTML = '';
+    banner.className = 'banner';
+    const meta = state.meta;
+    if (state.panic) {
+      banner.classList.add('show', 'err');
+      banner.textContent = 'Emergency stop active: agents are paused. Click "Resume" in the Browsen extension popup to continue.';
+      return;
+    }
+    if (meta?.dialog) {
+      banner.classList.add('show');
+      const span = document.createElement('span');
+      span.textContent = `[${meta.dialog.type}] ${meta.dialog.message}`;
+      banner.append(span);
+      let promptInput = null;
+      if (meta.dialog.type === 'prompt') {
+        promptInput = document.createElement('input');
+        promptInput.value = meta.dialog.defaultPrompt || '';
+        banner.append(promptInput);
+      }
+      const ok = document.createElement('button');
+      ok.className = 'active';
+      ok.textContent = 'OK';
+      ok.onclick = () => cmd('dialog', { accept: true, ...(promptInput && { promptText: promptInput.value }) });
+      const cancel = document.createElement('button');
+      cancel.textContent = 'Cancel';
+      cancel.onclick = () => cmd('dialog', { accept: false });
+      banner.append(ok, cancel);
+      return;
+    }
+    if (activeError?.code === 'AGENT_BUSY') {
+      banner.classList.add('show');
+      const span = document.createElement('span');
+      span.textContent = 'The agent is currently working in this tab.';
+      const btn = document.createElement('button');
+      btn.className = 'active';
+      btn.textContent = 'Interrupt and take control';
+      btn.onclick = () => { activeError = null; renderBanner(); cmd('control', { take: true, force: true }); };
+      banner.append(span, btn);
+    }
+  }
+
+  function renderTabsIfChanged(sel) {
+    const nextSig = JSON.stringify([state.watchedTabId, sel?.access, state.tabs.map(t => [t.id, t.title, t.agent, t.space, t.busy])]);
+    if (nextSig === tabsSig) return;
+    tabsSig = nextSig;
+    tabsBar.innerHTML = '';
+    const agentTabs = state.tabs.filter(t => t.agent);
+    const userTabs = state.tabs.filter(t => !t.agent);
+    const makeTab = t => {
+      const el = document.createElement('div');
+      el.className = 'tab' + (t.id === state.watchedTabId ? ' selected' : '');
+      el.title = `${t.title}\n${t.url}`;
+      el.onclick = () => { activeError = null; cmd('selectTab', { tabId: t.id }); };
+      if (t.busy) {
+        const dot = document.createElement('span');
+        dot.className = 'dot ok';
+        el.append(dot);
+      }
+      if (t.agent && t.space) {
+        const b = document.createElement('span');
+        b.className = 'badge';
+        b.textContent = t.space;
+        el.append(b);
+      }
+      const title = document.createElement('span');
+      title.className = 't-title';
+      title.textContent = t.title || t.url || 'Tab';
+      el.append(title);
+      const close = document.createElement('button');
+      close.className = 't-close';
+      close.textContent = '×';
+      close.title = 'Close tab';
+      close.onclick = e => { e.stopPropagation(); cmd('tab', { tabOp: 'close', tabId: t.id }); };
+      el.append(close);
+      return el;
+    };
+    for (const t of agentTabs) tabsBar.append(makeTab(t));
+    if (agentTabs.length && userTabs.length) {
+      const sep = document.createElement('span');
+      sep.className = 'tabs-sep';
+      sep.textContent = '| My tabs';
+      tabsBar.append(sep);
+    }
+    for (const t of userTabs) tabsBar.append(makeTab(t));
+    if (sel?.access === 'all') {
+      const add = document.createElement('button');
+      add.textContent = '+';
+      add.title = 'New tab';
+      add.onclick = () => cmd('tab', { tabOp: 'new' });
+      tabsBar.append(add);
+    }
+  }
+
+  function renderTop() {
+    const sel = currentBrowserEntry();
+    connDot.className = 'dot ' + (!state.connected ? 'err' : state.panic ? 'warn' : sel ? 'ok' : 'warn');
+
+    const opts = state.browsers.map(b => ({
+      val: `${b.browser}|${b.profile || ''}`,
+      label: formatBrowserName(b.browser)
+        + (b.profile ? ` (${b.profile})` : '')
+        + (!b.supported ? ' · reload' : ''),
+    }));
+    const curVal = `${state.selectedBrowser || ''}|${state.selectedProfile || ''}`;
+    const optSig = JSON.stringify(opts);
+    if (browserSelect.dataset.sig !== optSig) {
+      browserSelect.dataset.sig = optSig;
+      browserSelect.innerHTML = '';
+      if (!opts.length) {
+        const o = document.createElement('option');
+        o.textContent = 'No browsers';
+        browserSelect.append(o);
+      } else {
+        for (const o of opts) {
+          const el = document.createElement('option');
+          el.value = o.val;
+          el.textContent = o.label;
+          browserSelect.append(el);
+        }
+      }
+    }
+    if (opts.length) browserSelect.value = curVal;
+
+    btnFollow.className = state.followAgent ? 'active' : '';
+    btnControl.className = state.controlOwner === 'viewer' ? 'active' : '';
+    btnControl.textContent = state.controlOwner === 'viewer' ? 'Controlling' : 'Control';
+    btnFast.className = state.fastViewCount > 0 ? 'active' : '';
+
+    const pct = Math.round(effectiveZoom() * 100);
+    btnZoomVal.textContent = state.autoZoom && state.fitMode === 'fit' ? `Auto ${pct}%` : `${pct}%`;
+    btnZoomVal.className = state.autoZoom && state.fitMode === 'fit' ? 'active' : '';
+    btnFit.textContent = state.fitMode === 'fit' ? 'Fit' : 'Desktop';
+    canvas.className = state.controlOwner === 'viewer' ? 'interactive' : '';
+
+    const tabName = sel ? formatBrowserName(sel.browser) : 'browser';
+    btnFront.textContent = 'Open in ' + tabName;
+
+    const watched = state.tabs.find(t => t.id === state.watchedTabId);
+    if (document.activeElement !== urlInput) {
+      urlInput.value = watched ? (state.meta?.url || watched.url || '') : '';
+    }
+    btnBack.disabled = state.meta?.canBack === false;
+    btnFwd.disabled = state.meta?.canForward === false;
+
+    renderTabsIfChanged(sel);
+
+    const errCode = activeError?.code || state.lastError;
+    if (!state.connected) {
+      if (state.connecting) {
+        showEmpty(
+          'Connecting to Browsen...',
+          'Waiting for the Browsen native host and background daemon.',
+          [{ label: 'Retry', primary: true, onClick: () => cmd('retry') }],
+        );
+      } else if (errCode === 'NATIVE_HOST_NOT_FOUND') {
+        const hint = state.nativeHostHint || '%LOCALAPPDATA%\\Browsen\\native-host or ~/.browsen/native-host';
+        showEmpty(
+          'Browsen native host not found',
+          `This viewer requires Browsen and its browser extension installed on this machine (expected native host folder: ${hint}).`,
+          [{ label: 'Retry', primary: true, onClick: () => cmd('retry') }],
+        );
+      } else {
+        showEmpty(
+          'Disconnected from Browsen daemon',
+          'Make sure Browsen is installed and its background daemon is running, then retry.',
+          [{ label: 'Retry', primary: true, onClick: () => cmd('retry') }],
+        );
+      }
+    } else if (!sel) {
+      showEmpty(
+        'No browsers connected',
+        'Open Chrome, Brave, or another supported browser with the Browsen extension installed and enabled.',
+      );
+    } else if (!sel.supported) {
+      showEmpty(
+        `Reload Browsen in ${tabName}`,
+        'The connected extension version is older than the live viewer. Reload it from your browser extensions page to enable streaming.',
+      );
+    } else if (sel.access === 'off') {
+      showEmpty(
+        `Live viewer disabled in ${tabName}`,
+        'Open the Browsen extension popup and switch "Live Viewer" to "Agent tabs only" or "All tabs".',
+      );
+    } else if (activeError && activeError.code !== 'AGENT_BUSY') {
+      const msgs = {
+        NOT_VIEWABLE: ['Internal browser page', 'Browsers block live streaming on internal pages (chrome://, brave://, or extension store pages).'],
+        SITE_BLOCKED: ['Site blocked by policy', 'Your sites.json policy blocks access to this URL.'],
+        ACCESS_OFF: ['Access restricted', 'Switch the Browsen popup to "All tabs" if you want to view personal tabs as well.'],
+        CANCELED_BY_USER: ['Debugging canceled', 'You clicked Cancel on the browser debugging bar. Select a tab to reconnect.'],
+        ATTACH_FAILED: ['Could not attach to tab', 'The tab may be closed or locked by another extension.'],
+        EXTENSION_DISCONNECTED: ['Extension disconnected', 'Waiting for the browser extension to reconnect...'],
+      };
+      const [t, d] = msgs[activeError.code] || ['Viewer notice', activeError.code];
+      const acts = [];
+      if (state.watchedTabId !== null) acts.push({ label: 'Open in ' + tabName, primary: true, onClick: () => cmd('tab', { tabOp: 'front', tabId: state.watchedTabId }) });
+      if (activeError.code === 'CANCELED_BY_USER' && state.watchedTabId !== null) {
+        acts.push({ label: 'Reconnect', onClick: () => { activeError = null; cmd('selectTab', { tabId: state.watchedTabId }); } });
+      }
+      showEmpty(t, d, acts);
+    } else if (!state.tabs.length && !lastFrame) {
+      showEmpty(
+        sel.access === 'agent' ? `No agent tabs in ${tabName}` : `No viewable tabs in ${tabName}`,
+        sel.access === 'agent'
+          ? 'When an agent opens a page in Browsen it will appear here automatically. To include personal tabs, choose "All tabs" in the Browsen popup.'
+          : 'Open a web page in the browser to view it here.',
+      );
+    } else if (!lastFrame) {
+      showEmpty('Loading live view...', watched?.url || '');
+    } else {
+      hideEmpty();
+    }
+
+    renderBanner();
+    updateFootInfo();
+  }
+
+  function toViewport(e) {
+    if (!lastFrame) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const nx = (e.clientX - rect.left) / rect.width;
+    const ny = (e.clientY - rect.top) / rect.height;
+    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return null;
+    return {
+      x: Math.round(nx * lastFrame.vw * 10) / 10,
+      y: Math.round(ny * lastFrame.vh * 10) / 10,
+    };
+  }
+
+  const buttonName = b => (b === 0 ? 'left' : b === 1 ? 'middle' : b === 2 ? 'right' : 'none');
+  const modBits = e => (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
+
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('mousedown', e => {
+    const pt = toViewport(e);
+    if (!pt || state.watchedTabId === null) return;
+    e.preventDefault();
+    ime.focus({ preventScroll: true });
+    queueInput({
+      kind: 'mouse', type: 'mousePressed', x: pt.x, y: pt.y,
+      button: buttonName(e.button), buttons: e.buttons, clickCount: e.detail || 1, modifiers: modBits(e),
+    }, true);
+  });
+  canvas.addEventListener('mouseup', e => {
+    const pt = toViewport(e);
+    if (!pt || state.watchedTabId === null) return;
+    e.preventDefault();
+    queueInput({
+      kind: 'mouse', type: 'mouseReleased', x: pt.x, y: pt.y,
+      button: buttonName(e.button), buttons: e.buttons, clickCount: e.detail || 1, modifiers: modBits(e),
+    }, true);
+  });
+  canvas.addEventListener('mousemove', e => {
+    if (state.controlOwner !== 'viewer' && !e.buttons) return;
+    const pt = toViewport(e);
+    if (!pt || state.watchedTabId === null) return;
+    queueInput({
+      kind: 'mouse', type: 'mouseMoved', x: pt.x, y: pt.y,
+      buttons: e.buttons, modifiers: modBits(e),
+    }, false);
+  });
+  stage.addEventListener('wheel', e => {
+    if (state.watchedTabId === null) return;
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      stepZoom(e.deltaY < 0 ? 1 : -1);
+      return;
+    }
+    const pt = toViewport(e) || (lastFrame ? { x: Math.round(lastFrame.vw / 2), y: Math.round(lastFrame.vh / 2) } : null);
+    if (!pt) return;
+    e.preventDefault();
+    const mult = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 600 : 1;
+    const rawX = e.deltaX * mult;
+    const rawY = e.deltaY * mult;
+    const dx = e.shiftKey && !rawX ? Math.round(rawY) : Math.round(rawX);
+    const dy = e.shiftKey && !rawX ? 0 : Math.round(rawY);
+    queueInput({
+      kind: 'mouse', type: 'mouseWheel', x: pt.x, y: pt.y,
+      deltaX: dx, deltaY: dy, modifiers: modBits(e),
+    }, false);
+  }, { passive: false });
+
+  // Complete keyboard handling: real keyDown/keyUp for shortcuts + printable keys, IME/paste via insertText.
+  ime.addEventListener('compositionstart', () => { composing = true; });
+  ime.addEventListener('compositionend', e => {
+    composing = false;
+    if (e.data) queueInput({ kind: 'text', text: e.data }, true);
+    ime.value = '';
+  });
+  ime.addEventListener('input', () => {
+    if (composing) return;
+    if (suppressNextInput) {
+      suppressNextInput = false;
+      ime.value = '';
+      return;
+    }
+    if (ime.value) {
+      queueInput({ kind: 'text', text: ime.value }, true);
+      ime.value = '';
+    }
+  });
+  ime.addEventListener('paste', e => {
+    const text = e.clipboardData?.getData('text');
+    if (text) {
+      e.preventDefault();
+      queueInput({ kind: 'text', text: text.slice(0, 4096) }, true);
+    }
+  });
+  const SPECIAL = new Set([
+    'Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'Insert',
+    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown',
+    'F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12',
+  ]);
+  ime.addEventListener('keydown', e => {
+    if (composing || e.key === 'Dead' || e.key === 'Process') return;
+    const mods = modBits(e);
+    if (SPECIAL.has(e.key)) {
+      e.preventDefault();
+      queueInput({
+        kind: 'key', type: 'rawKeyDown', key: e.key, code: e.code,
+        ...(e.key === 'Enter' && { text: '\r' }),
+        windowsVirtualKeyCode: e.keyCode || 0, modifiers: mods, autoRepeat: e.repeat,
+      }, true);
+    } else if ((e.ctrlKey || e.metaKey || e.altKey) && e.key.length === 1) {
+      e.preventDefault();
+      queueInput({
+        kind: 'key', type: 'rawKeyDown', key: e.key, code: e.code,
+        windowsVirtualKeyCode: e.keyCode || 0, modifiers: mods, autoRepeat: e.repeat,
+      }, true);
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      suppressNextInput = true;
+      queueInput({
+        kind: 'key', type: 'keyDown', key: e.key, code: e.code, text: e.key,
+        windowsVirtualKeyCode: e.keyCode || 0, modifiers: mods, autoRepeat: e.repeat,
+      }, true);
+    }
+  });
+  ime.addEventListener('keyup', e => {
+    if (composing || e.key === 'Dead' || e.key === 'Process') return;
+    if (SPECIAL.has(e.key) || e.key.length === 1) {
+      queueInput({
+        kind: 'key', type: 'keyUp', key: e.key, code: e.code,
+        windowsVirtualKeyCode: e.keyCode || 0, modifiers: modBits(e),
+      }, false);
+    }
+  });
+
+  // Toolbar actions
+  browserSelect.onchange = () => {
+    const [browser, profile] = browserSelect.value.split('|');
+    clearCanvas();
+    activeError = null;
+    cmd('selectBrowser', { browser, ...(profile && { profile }) });
+  };
+  btnFollow.onclick = () => cmd('setFollow', { value: !state.followAgent });
+  btnControl.onclick = () => cmd('control', { take: state.controlOwner !== 'viewer' });
+  btnFast.onclick = () => cmd('openFastView');
+  btnPanic.onclick = () => cmd('panic');
+  btnBack.onclick = () => cmd('nav', { navOp: 'back' });
+  btnFwd.onclick = () => cmd('nav', { navOp: 'forward' });
+  btnReload.onclick = () => cmd('nav', { navOp: 'reload' });
+  btnZoomOut.onclick = () => stepZoom(-1);
+  btnZoomIn.onclick = () => stepZoom(1);
+  btnZoomVal.onclick = () => cmd('setZoom', state.autoZoom ? { value: 1.0 } : { auto: true });
+  btnFit.onclick = () => cmd('setFitMode', { value: state.fitMode === 'fit' ? 'contain' : 'fit' });
+  btnFront.onclick = () => state.watchedTabId !== null && cmd('tab', { tabOp: 'front', tabId: state.watchedTabId });
+  urlInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && urlInput.value.trim()) {
+      e.preventDefault();
+      cmd('nav', { navOp: 'goto', url: urlInput.value.trim() });
+      urlInput.blur();
+    }
+  });
+
+  function redrawCanvas() {
+    if (lastFrame) {
+      const layout = computeLayout(lastFrame.w, lastFrame.h, lastFrame.vw, lastFrame.vh);
+      canvas.style.width = layout.drawW + 'px';
+      canvas.style.height = layout.drawH + 'px';
+      lastFrame.drawW = layout.drawW;
+      lastFrame.drawH = layout.drawH;
+      if (renderWorker) {
+        renderWorker.postMessage({ type: 'resize', cw: layout.cw, ch: layout.ch });
+      } else if (fallbackCtx && fallbackBitmap) {
+        if (canvas.width !== layout.cw || canvas.height !== layout.ch) {
+          canvas.width = layout.cw;
+          canvas.height = layout.ch;
+        }
+        fallbackCtx.drawImage(fallbackBitmap, 0, 0, layout.cw, layout.ch);
+      }
+    }
+  }
+
+  new ResizeObserver(() => {
+    redrawCanvas();
+    sizeDirty = true;
+    scheduleInputFlush(false);
+  }).observe(stage);
+
+  function handleIncomingEvent(event, payload) {
+    if (event === 'state') {
+      const tabChanged = payload.watchedTabId !== state.watchedTabId;
+      const zoomChanged = payload.zoom !== state.zoom || payload.autoZoom !== state.autoZoom || payload.fitMode !== state.fitMode;
+      state = payload;
+      if (payload.connected && activeError && (activeError.code === 'NATIVE_HOST_NOT_FOUND' || activeError.code === 'DAEMON_UNAVAILABLE')) {
+        activeError = null;
+      }
+      if (tabChanged) {
+        clearCanvas();
+        activeError = null;
+      }
+      if (zoomChanged && !tabChanged) redrawCanvas();
+      renderTop();
+    } else if (event === 'frame') {
+      if (payload.buf instanceof ArrayBuffer) {
+        submitFrameBuffer(payload, payload.buf);
+      } else if (ArrayBuffer.isView(payload.buf)) {
+        const copy = new Uint8Array(payload.buf.byteLength);
+        copy.set(new Uint8Array(payload.buf.buffer, payload.buf.byteOffset, payload.buf.byteLength));
+        submitFrameBuffer(payload, copy.buffer);
+      } else if (typeof payload.data === 'string') {
+        submitFrameBuffer(payload, decodeBase64ToArrayBuffer(payload.data));
+      }
+    } else if (event === 'meta') {
+      state.meta = payload;
+      renderTop();
+    } else if (event === 'control') {
+      state.controlOwner = payload.owner || 'none';
+      renderTop();
+    } else if (event === 'error') {
+      activeError = payload;
+      renderTop();
+    } else if (event === 'activity') {
+      if (payload.state === 'start') footActivity.textContent = `Agent: ${payload.action}...`;
+      else if (payload.state === 'end') footActivity.textContent = 'Ready';
+      if (payload.point && lastFrame && payload.tabId === state.watchedTabId) {
+        const rect = canvas.getBoundingClientRect();
+        const stageRect = stage.getBoundingClientRect();
+        const px = (rect.left - stageRect.left) + (payload.point.x / lastFrame.vw) * rect.width + stage.scrollLeft;
+        const py = (rect.top - stageRect.top) + (payload.point.y / lastFrame.vh) * rect.height + stage.scrollTop;
+        agentCursor.style.display = 'block';
+        agentCursor.style.transform = `translate(${px}px, ${py}px)`;
+        clearTimeout(agentCursorHide);
+        agentCursorHide = setTimeout(() => { agentCursor.style.display = 'none'; }, 2500);
+        if (payload.point.click) {
+          const r = document.createElement('div');
+          r.className = 'ripple';
+          r.style.left = px + 'px';
+          r.style.top = py + 'px';
+          stage.append(r);
+          setTimeout(() => r.remove(), 450);
+        }
+      }
+    }
+  }
+
+  function startOrcaBridge() {
+    orca.plugin.on('state', p => handleIncomingEvent('state', p));
+    orca.plugin.on('frame', p => handleIncomingEvent('frame', p));
+    orca.plugin.on('meta', p => handleIncomingEvent('meta', p));
+    orca.plugin.on('control', p => handleIncomingEvent('control', p));
+    orca.plugin.on('error', p => handleIncomingEvent('error', p));
+    orca.plugin.on('activity', p => handleIncomingEvent('activity', p));
+    (async function loop() {
+      while (true) {
+        try {
+          await orca.plugin.request('lease', measureStage(), { timeoutMs: 110_000 });
+        } catch {
+          await new Promise(r => setTimeout(r, 1000));
+        }
+      }
+    })();
+  }
+
+  function startDirectWsClient() {
+    const connect = () => {
+      const ws = new WebSocket(`ws://${location.host}/ws`);
+      ws.binaryType = 'arraybuffer';
+      directClientWs = ws;
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: 'resize', ...measureStage() }));
+      };
+      ws.onmessage = e => {
+        if (typeof e.data === 'string') {
+          let msg;
+          try { msg = JSON.parse(e.data); } catch { return; }
+          handleIncomingEvent(msg.event, msg.payload);
+        } else if (e.data instanceof ArrayBuffer && e.data.byteLength > FRAME_HEADER_BYTES) {
+          const view = new DataView(e.data);
+          if (view.getUint8(0) !== 1) return;
+          const meta = {
+            tabId: view.getUint32(4, true),
+            seq: view.getUint32(8, true),
+            w: view.getUint16(12, true),
+            h: view.getUint16(14, true),
+            vw: view.getUint16(16, true),
+            vh: view.getUint16(18, true),
+            ts: view.getFloat64(20, true),
+          };
+          submitFrameBuffer(meta, e.data.slice(FRAME_HEADER_BYTES));
+        }
+      };
+      ws.onclose = () => {
+        if (directClientWs === ws) directClientWs = null;
+        setTimeout(connect, 1000);
+      };
+    };
+    connect();
+  }
+
+  initRenderer();
+  if (IS_ORCA_PANEL) startOrcaBridge();
+  else startDirectWsClient();
+  renderTop();
+})();
+</script>
+</body>
+</html>

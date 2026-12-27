@@ -1,0 +1,40 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "browsen-visor",
+  "publisher": "gomez5757",
+  "name": "Browsen Live Viewer",
+  "version": "1.0.0",
+  "description": "Streams live Chrome, Brave, and other Chromium tabs connected to Browsen inside Orca's sidebar, with optional mouse and keyboard control.",
+  "license": "MIT",
+  "repository": "https://github.com/gomez5757/orca-plugin-browsen-visor",
+  "engines": {
+    "orca": ">=1.4.300"
+  },
+  "pluginApi": 1,
+  "main": "main.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "viewer",
+        "title": "Browser",
+        "icon": "globe",
+        "entry": "panel.html",
+        "ui": "html",
+        "whenHidden": "close"
+      }
+    ],
+    "commands": [
+      {
+        "id": "stop",
+        "title": "Browsen: Emergency Stop"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    }
+  ]
+}
