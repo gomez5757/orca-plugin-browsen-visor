@@ -1102,7 +1102,8 @@ export default async function activate(orca) {
     clearTimeout(idleCloseTimer);
     idleCloseTimer = null;
     const panelId = ctx.panel.id;
-    activePanels.add(panelId);
+    const lease = { panelId };
+    activePanels.add(lease);
     const nextLocales = normalizeClientLocales(input);
     if (nextLocales) refreshLocale(languageSetting, nextLocales);
     let resized = false;
@@ -1127,13 +1128,11 @@ export default async function activate(orca) {
       const done = () => {
         clearTimeout(timer);
         ctx.signal.removeEventListener('abort', onAbort);
+        activePanels.delete(lease);
+        scheduleIdleDisconnect();
         resolve({ ok: true });
       };
-      const onAbort = () => {
-        activePanels.delete(panelId);
-        scheduleIdleDisconnect();
-        done();
-      };
+      const onAbort = done;
       const timer = setTimeout(done, 90_000);
       ctx.signal.addEventListener('abort', onAbort, { once: true });
       if (ctx.signal.aborted) onAbort();

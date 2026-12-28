@@ -1228,12 +1228,21 @@
     orca.plugin.on('control', p => handleIncomingEvent('control', p));
     orca.plugin.on('error', p => handleIncomingEvent('error', p));
     orca.plugin.on('activity', p => handleIncomingEvent('activity', p));
+    let leaseController;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) leaseController?.abort();
+    });
     (async function loop() {
       while (true) {
+        if (document.hidden) {
+          await new Promise(resolve => document.addEventListener('visibilitychange', resolve, { once: true }));
+          continue;
+        }
+        leaseController = new AbortController();
         try {
-          await orca.plugin.request('lease', { ...measureStage(), locales: clientLocales() }, { timeoutMs: 110_000 });
+          await orca.plugin.request('lease', { ...measureStage(), locales: clientLocales() }, { signal: leaseController.signal, timeoutMs: 110_000 });
         } catch {
-          await new Promise(r => setTimeout(r, 1000));
+          if (!leaseController.signal.aborted) await new Promise(r => setTimeout(r, 1000));
         }
       }
     })();
